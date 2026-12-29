@@ -36,8 +36,8 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession =
-        playback.mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+        if (controllerInfo.isTrusted) playback.mediaSession else null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = playback.player
