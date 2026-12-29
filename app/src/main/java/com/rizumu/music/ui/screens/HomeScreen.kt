@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -23,16 +24,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FiberNew
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Piano
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -54,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +72,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rizumu.music.BuildConfig
+import com.rizumu.music.data.charts.ChartEntry
 import com.rizumu.music.data.charts.ChartRegion
 import com.rizumu.music.data.charts.ChartRepository
 import com.rizumu.music.data.local.UserLibrary
@@ -82,14 +90,18 @@ import com.rizumu.music.ui.components.GlassSheet
 import com.rizumu.music.ui.components.LocalSheetDismiss
 import com.rizumu.music.ui.components.GlassSurface
 import com.rizumu.music.ui.components.LocalBottomContentPadding
+import com.rizumu.music.ui.components.NowPlayingBars
 import com.rizumu.music.ui.components.SectionHeader
+import com.rizumu.music.ui.components.SkeletonBox
 import com.rizumu.music.ui.components.SkeletonCardColumn
 import com.rizumu.music.ui.components.SkeletonTrackRow
+import com.rizumu.music.ui.components.TrackArtwork
 import com.rizumu.music.ui.components.TrackRow
 import com.rizumu.music.ui.components.SongActionSheet
 import com.rizumu.music.ui.home.HomeViewModel
 import com.rizumu.music.ui.artwork.ArtworkProfile
 import com.rizumu.music.ui.theme.FtxAccent
+import com.rizumu.music.ui.theme.FtxBlack
 import com.rizumu.music.ui.theme.FtxRadius
 import com.rizumu.music.ui.theme.FtxText
 import com.rizumu.music.ui.theme.FtxTextMuted
@@ -108,13 +120,20 @@ private val QUICK_ACTIONS = listOf(
     QuickAction("Fokus", Icons.Rounded.Headphones, "lagu fokus"),
 )
 
+private data class GenreItem(
+    val label: String,
+    val query: String,
+    val tagline: String,
+    val icon: ImageVector,
+)
+
 private val GENRES = listOf(
-    "Lofi" to "lofi",
-    "Pop Indonesia" to "pop indonesia",
-    "Rock" to "rock",
-    "Jazz" to "jazz",
-    "Dangdut" to "dangdut",
-    "Acoustic" to "acoustic",
+    GenreItem("Lofi", "lofi", "Santai & fokus", Icons.Rounded.Bedtime),
+    GenreItem("Pop Indonesia", "pop indonesia", "Hits lokal", Icons.Rounded.MusicNote),
+    GenreItem("Rock", "rock", "Energi tinggi", Icons.Rounded.Bolt),
+    GenreItem("Jazz", "jazz", "Malam santai", Icons.Rounded.Piano),
+    GenreItem("Dangdut", "dangdut", "Pesta & koplo", Icons.Rounded.Celebration),
+    GenreItem("Acoustic", "acoustic", "Hangat & akustik", Icons.Rounded.GraphicEq),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,7 +167,9 @@ fun HomeScreen(
     var optionsTrack by remember { mutableStateOf<YoutubeTrack?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
     val bottomContentPadding = LocalBottomContentPadding.current
-    val recentSeed = library.recent.firstOrNull()?.videoId
+    val recentTracks = library.recent
+    val recentSeed = recentTracks.firstOrNull()?.videoId
+    val recommendationSource = recentTracks.firstOrNull()?.let { it.artist.ifBlank { it.title } }
 
     LaunchedEffect(recentSeed) {
         viewModel.ensureRecommended()
@@ -196,47 +217,43 @@ fun HomeScreen(
         }
 
         item {
-            Column(Modifier.padding(horizontal = 18.dp)) {
-                Spacer(Modifier.height(18.dp))
-                QUICK_ACTIONS.chunked(2).forEachIndexed { rowIndex, rowItems ->
-                    if (rowIndex > 0) Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rowItems.forEachIndexed { columnIndex, action ->
-                            BouncyEntrance(
-                                index = rowIndex * 2 + columnIndex,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                QuickActionTile(
-                                    action = action,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = { onOpenCategory(action.label, action.query) },
-                                )
-                            }
-                        }
+            Spacer(Modifier.height(12.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                itemsIndexed(QUICK_ACTIONS, key = { _, action -> action.label }) { index, action ->
+                    BouncyEntrance(index = index) {
+                        QuickActionChip(
+                            action = action,
+                            onClick = { onOpenCategory(action.label, action.query) },
+                        )
                     }
                 }
             }
         }
 
-        if (library.recent.isNotEmpty()) {
+        if (recentTracks.isNotEmpty()) {
             item {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(24.dp))
                 SectionHeader(
                     title = "Baru diputar",
                     modifier = Modifier.padding(horizontal = 18.dp),
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
+                val railTracks = recentTracks.take(10)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    itemsIndexed(library.recent.take(10), key = { _, track -> track.videoId }) { index, track ->
+                    itemsIndexed(railTracks, key = { _, track -> track.videoId }) { index, track ->
                         BouncyEntrance(index = index) {
-                            ArtworkCard(
+                            RecentTrackCard(
                                 track = track,
-                                cardSize = 140.dp,
-                                profile = ArtworkProfile.RECENT,
-                                onClick = { playback.playTracks(listOf(track), 0) },
+                                isCurrent = playerState.mediaId == track.videoId,
+                                isPlaying = playerState.isPlaying,
+                                isBuffering = playerState.isBuffering,
+                                onClick = { playback.playTracks(railTracks, index) },
                                 onLongClick = { optionsTrack = track },
                             )
                         }
@@ -246,9 +263,9 @@ fun HomeScreen(
         }
 
         item {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(26.dp))
             SectionHeader(
-                title = "Trending ${ui.region.label}",
+                title = "Trending di ${ui.region.label}",
                 modifier = Modifier.padding(horizontal = 18.dp),
                 actionIcon = Icons.Rounded.Refresh,
                 actionDescription = "Perbarui tangga lagu",
@@ -270,11 +287,21 @@ fun HomeScreen(
                     onRetry = viewModel::retryTrending,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             when {
                 ui.trending.loading && ui.trending.entries.isEmpty() -> {
-                    Column(Modifier.padding(horizontal = 10.dp)) {
-                        repeat(3) { SkeletonTrackRow() }
+                    GlassSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp),
+                        shape = RoundedCornerShape(FtxRadius.lg),
+                        fillAlpha = 0.30f,
+                        tintAlpha = 0.040f,
+                        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
+                    ) {
+                        Column {
+                            repeat(3) { SkeletonTrackRow() }
+                        }
                     }
                 }
                 ui.trending.error != null && ui.trending.entries.isEmpty() -> {
@@ -294,37 +321,21 @@ fun HomeScreen(
                 }
                 else -> {
                     val tracks = ui.trending.entries.map { it.toTrack() }
-                    GlassSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp),
-                        shape = RoundedCornerShape(FtxRadius.lg),
-                        fillAlpha = 0.30f,
-                        tintAlpha = 0.040f,
-                        contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
-                    ) {
-                        Column {
-                            ui.trending.entries.take(6).forEachIndexed { index, entry ->
-                                val track = entry.toTrack()
-                                TrackRow(
-                                    track = track,
-                                    rank = entry.rank,
-                                    isCurrent = playerState.mediaId == entry.videoId,
-                                    isPlaying = playerState.isPlaying,
-                                    isBuffering = playerState.isBuffering,
-                                    onClick = { playback.playTracks(tracks, index) },
-                                    onLongClick = { optionsTrack = track },
-                                    onMoreClick = { optionsTrack = track },
-                                )
-                            }
-                        }
-                    }
+                    TrendingChartCard(
+                        entries = ui.trending.entries,
+                        tracks = tracks,
+                        mediaId = playerState.mediaId,
+                        isPlaying = playerState.isPlaying,
+                        isBuffering = playerState.isBuffering,
+                        onPlay = { index -> playback.playTracks(tracks, index) },
+                        onOptions = { optionsTrack = it },
+                    )
                 }
             }
         }
 
         item {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(26.dp))
             SectionHeader(
                 title = "Tangga Global",
                 modifier = Modifier.padding(horizontal = 18.dp),
@@ -346,14 +357,14 @@ fun HomeScreen(
                     onRetry = viewModel::retryGlobal,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             when {
                 ui.global.loading && ui.global.entries.isEmpty() -> {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        repeat(2) { SkeletonCardColumn() }
+                        items(2) { SkeletonVideoCard() }
                     }
                 }
                 ui.global.error != null && ui.global.entries.isEmpty() -> {
@@ -379,10 +390,8 @@ fun HomeScreen(
                     ) {
                         itemsIndexed(ui.global.entries, key = { _, entry -> entry.videoId }) { index, entry ->
                             BouncyEntrance(index = index) {
-                                ArtworkCard(
-                                    track = entry.toTrack(),
-                                    cardSize = 148.dp,
-                                    rank = entry.rank,
+                                GlobalVideoCard(
+                                    entry = entry,
                                     onClick = { playback.playTracks(tracks, index) },
                                     onLongClick = { optionsTrack = entry.toTrack() },
                                 )
@@ -394,54 +403,66 @@ fun HomeScreen(
         }
 
         item {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(26.dp))
             SectionHeader(
                 title = "Jelajahi Genre",
                 modifier = Modifier.padding(horizontal = 18.dp),
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                itemsIndexed(GENRES, key = { _, genre -> genre.first }) { index, (label, query) ->
+                itemsIndexed(GENRES, key = { _, genre -> genre.label }) { index, genre ->
                     BouncyEntrance(index = index) {
-                        GlassSurface(
-                            shape = RoundedCornerShape(FtxRadius.pill),
-                            fillAlpha = 0.7f,
-                            blur = false,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier.bouncyClick(
-                                pressHighlight = true,
-                                onClick = { onOpenCategory(label, query) },
-                            ),
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
+                        GenreCard(
+                            genre = genre,
+                            onClick = { onOpenCategory(genre.label, genre.query) },
+                        )
                     }
                 }
             }
         }
 
-        if (ui.recommended.loading || ui.recommended.items.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(22.dp))
-                SectionHeader(
-                    title = "Rekomendasi untukmu",
-                    modifier = Modifier.padding(horizontal = 18.dp),
+        item {
+            Spacer(Modifier.height(26.dp))
+            SectionHeader(
+                title = "Rekomendasi untukmu",
+                modifier = Modifier.padding(horizontal = 18.dp),
+            )
+            if (recommendationSource != null) {
+                Text(
+                    text = "Berdasarkan ${recommendationSource}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FtxTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(horizontal = 19.dp)
+                        .padding(top = 2.dp),
                 )
-                Spacer(Modifier.height(6.dp))
-                if (ui.recommended.loading && ui.recommended.items.isEmpty()) {
+            }
+            Spacer(Modifier.height(8.dp))
+            when {
+                ui.recommended.loading && ui.recommended.items.isEmpty() -> {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         repeat(2) { SkeletonCardColumn() }
                     }
-                } else {
+                }
+                ui.recommended.error != null && ui.recommended.items.isEmpty() -> {
+                    ErrorState(
+                        message = ui.recommended.error!!,
+                        onRetry = viewModel::retryRecommended,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                }
+                ui.recommended.items.isEmpty() -> {
+                    RecommendationPrompt(onOpenSearch = { onOpenSearch("") })
+                }
+                else -> {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -464,7 +485,7 @@ fun HomeScreen(
         }
 
         item {
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(28.dp))
             Text(
                 text = "Untuk penggunaan pribadi.",
                 style = MaterialTheme.typography.labelMedium,
@@ -865,8 +886,8 @@ private fun HomeHeader(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = greeting.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
+                text = greeting,
+                style = MaterialTheme.typography.bodyMedium,
                 color = FtxTextMuted,
             )
             Text(
@@ -884,38 +905,411 @@ private fun HomeHeader(
 }
 
 @Composable
-private fun QuickActionTile(
+private fun QuickActionChip(
     action: QuickAction,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     GlassSurface(
-        modifier = modifier.bouncyClick(pressHighlight = true, onClick = onClick),
-        shape = RoundedCornerShape(FtxRadius.md),
-        fillAlpha = 0.65f,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        modifier = Modifier.bouncyClick(pressHighlight = true, onClick = onClick),
+        shape = RoundedCornerShape(FtxRadius.pill),
+        fillAlpha = 0.62f,
+        blur = false,
+        shadowElevation = 0.dp,
+        contentPadding = PaddingValues(start = 9.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .background(FtxAccent.copy(alpha = 0.14f), CircleShape),
+                    .size(26.dp)
+                    .background(FtxAccent.copy(alpha = 0.12f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = action.icon,
                     contentDescription = null,
                     tint = FtxAccent,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = action.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = FtxText,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentTrackCard(
+    track: YoutubeTrack,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    GlassSurface(
+        modifier = Modifier
+            .width(250.dp)
+            .bouncyClick(onClick = onClick, onLongClick = onLongClick),
+        shape = RoundedCornerShape(FtxRadius.lg),
+        fillAlpha = 0.58f,
+        blur = false,
+        shadowElevation = 0.dp,
+        contentPadding = PaddingValues(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TrackArtwork(
+                url = track.thumbnailUrl,
+                modifier = Modifier.size(52.dp),
+                shape = RoundedCornerShape(13.dp),
+                iconSize = 22.dp,
+                videoId = track.videoId,
+                profile = ArtworkProfile.MINI,
+            )
+            Spacer(Modifier.size(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (isCurrent) FtxAccent else FtxText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = track.artist.ifBlank { "Unknown artist" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FtxTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(Color.White.copy(alpha = 0.10f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isCurrent) {
+                    NowPlayingBars(
+                        isPlaying = isPlaying,
+                        isBuffering = isBuffering,
+                        size = 14.dp,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = FtxText,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendingChartCard(
+    entries: List<ChartEntry>,
+    tracks: List<YoutubeTrack>,
+    mediaId: String?,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    onPlay: (Int) -> Unit,
+    onOptions: (YoutubeTrack) -> Unit,
+) {
+    val shown = entries.take(6)
+    if (shown.isEmpty()) return
+    val top = shown.first()
+    val topTrack = top.toTrack()
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
+        shape = RoundedCornerShape(FtxRadius.lg),
+        fillAlpha = 0.30f,
+        tintAlpha = 0.040f,
+        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 6.dp),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(FtxRadius.md))
+                    .bouncyClick(
+                        onClick = { onPlay(0) },
+                        onLongClick = { onOptions(topTrack) },
+                    )
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    TrackArtwork(
+                        url = topTrack.thumbnailUrl,
+                        modifier = Modifier.size(84.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        iconSize = 28.dp,
+                        videoId = topTrack.videoId,
+                        profile = ArtworkProfile.RECENT,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(7.dp)
+                            .size(24.dp)
+                            .background(FtxAccent, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = top.rank.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FtxBlack,
+                        )
+                    }
+                }
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = topTrack.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = FtxText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = topTrack.artist.ifBlank { "Unknown artist" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = FtxTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(Color.White.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (mediaId == top.videoId) {
+                        NowPlayingBars(
+                            isPlaying = isPlaying,
+                            isBuffering = isBuffering,
+                            size = 18.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = FtxText,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+            shown.drop(1).forEachIndexed { index, entry ->
+                val rowIndex = index + 1
+                val track = entry.toTrack()
+                TrackRow(
+                    track = track,
+                    rank = entry.rank,
+                    isCurrent = mediaId == entry.videoId,
+                    isPlaying = isPlaying,
+                    isBuffering = isBuffering,
+                    showDuration = false,
+                    onClick = { onPlay(rowIndex) },
+                    onLongClick = { onOptions(track) },
+                    onMoreClick = { onOptions(track) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlobalVideoCard(
+    entry: ChartEntry,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val track = entry.toTrack()
+    Column(
+        modifier = Modifier
+            .width(208.dp)
+            .bouncyClick(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Box {
+            TrackArtwork(
+                url = track.thumbnailUrl,
+                modifier = Modifier
+                    .width(208.dp)
+                    .height(117.dp),
+                shape = RoundedCornerShape(FtxRadius.md),
+                iconSize = 28.dp,
+                videoId = track.videoId,
+                profile = ArtworkProfile.CARD,
+            )
+            Box(
+                modifier = Modifier
+                    .padding(8.dp)
+                    .size(24.dp)
+                    .background(
+                        if (entry.rank <= 3) FtxAccent else FtxBlack.copy(alpha = 0.72f),
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = entry.rank.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (entry.rank <= 3) FtxBlack else FtxText,
+                )
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            text = track.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = FtxText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = track.artist.ifBlank { "Unknown artist" },
+            style = MaterialTheme.typography.bodyMedium,
+            color = FtxTextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SkeletonVideoCard() {
+    Column(Modifier.width(208.dp)) {
+        SkeletonBox(
+            modifier = Modifier
+                .width(208.dp)
+                .height(117.dp),
+            shape = RoundedCornerShape(FtxRadius.md),
+        )
+        Spacer(Modifier.height(10.dp))
+        SkeletonBox(Modifier.fillMaxWidth(0.82f).height(12.dp))
+        Spacer(Modifier.height(6.dp))
+        SkeletonBox(Modifier.fillMaxWidth(0.55f).height(10.dp))
+    }
+}
+
+@Composable
+private fun GenreCard(
+    genre: GenreItem,
+    onClick: () -> Unit,
+) {
+    GlassSurface(
+        modifier = Modifier
+            .width(146.dp)
+            .height(96.dp)
+            .bouncyClick(pressHighlight = true, onClick = onClick),
+        shape = RoundedCornerShape(FtxRadius.lg),
+        fillAlpha = 0.58f,
+        blur = false,
+        shadowElevation = 0.dp,
+        contentPadding = PaddingValues(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .background(FtxAccent.copy(alpha = 0.12f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = genre.icon,
+                    contentDescription = null,
+                    tint = FtxAccent,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Column {
+                Text(
+                    text = genre.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = FtxText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = genre.tagline,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FtxTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecommendationPrompt(
+    onOpenSearch: () -> Unit,
+) {
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
+        shape = RoundedCornerShape(FtxRadius.lg),
+        fillAlpha = 0.58f,
+        blur = false,
+        shadowElevation = 0.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(FtxAccent.copy(alpha = 0.12f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = FtxAccent,
                     modifier = Modifier.size(18.dp),
                 )
             }
-            Spacer(Modifier.size(10.dp))
-            Text(
-                text = action.label,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Belum ada rekomendasi",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = FtxText,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Putar satu lagu dulu, lalu rekomendasi akan muncul di sini.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = FtxTextMuted,
+                )
+            }
+            Spacer(Modifier.size(6.dp))
+            TextButton(onClick = onOpenSearch) {
+                Text(
+                    text = "Cari",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = FtxAccent,
+                )
+            }
         }
     }
 }

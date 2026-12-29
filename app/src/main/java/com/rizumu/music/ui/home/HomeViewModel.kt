@@ -87,7 +87,15 @@ class HomeViewModel(
     fun retryRecommended() = loadRecommended(force = true)
 
     fun ensureRecommended() {
-        val seed = seedKey() ?: return
+        val seed = seedKey()
+        if (seed == null) {
+            recommendedSeed = null
+            _state.update { state ->
+                if (state.recommended == HomeSection()) state
+                else state.copy(recommended = HomeSection())
+            }
+            return
+        }
         if (seed == recommendedSeed) return
         loadRecommended()
     }
