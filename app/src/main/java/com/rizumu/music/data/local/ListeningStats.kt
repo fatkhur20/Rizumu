@@ -97,8 +97,8 @@ object ListeningStatsLogic {
         val day = dayKey(now)
         return stats.copy(
             tracks = capTracks(stats.tracks + (videoId to updated)),
-            byArtist = capMap(stats.byArtist + (artistKey to (stats.byArtist[artistKey] ?: 0L) + deltaMs), MAX_ARTISTS),
-            byDay = capMap(stats.byDay + (day to (stats.byDay[day] ?: 0L) + deltaMs), MAX_DAYS),
+            byArtist = capArtists(stats.byArtist + (artistKey to (stats.byArtist[artistKey] ?: 0L) + deltaMs)),
+            byDay = capDays(stats.byDay + (day to (stats.byDay[day] ?: 0L) + deltaMs)),
         )
     }
 
@@ -117,8 +117,8 @@ object ListeningStatsLogic {
             )
         }
         b.tracks.forEach { (id, right) -> tracks.putIfAbsent(id, right) }
-        val artists = mergeMaps(a.byArtist, b.byArtist, MAX_ARTISTS)
-        val days = mergeMaps(a.byDay, b.byDay, MAX_DAYS)
+        val artists = capArtists(mergeMaps(a.byArtist, b.byArtist))
+        val days = capDays(mergeMaps(a.byDay, b.byDay))
         return ListeningStats(capTracks(tracks), artists, days)
     }
 
@@ -139,21 +139,31 @@ object ListeningStatsLogic {
                 .toMap()
         }
 
-    private fun capMap(values: Map<String, Long>, limit: Int): Map<String, Long> =
-        if (values.size <= limit) {
+    private fun capArtists(values: Map<String, Long>): Map<String, Long> =
+        if (values.size <= MAX_ARTISTS) {
+            values
+        } else {
+            values.toList()
+                .sortedByDescending { it.second }
+                .take(MAX_ARTISTS)
+                .toMap()
+        }
+
+    private fun capDays(values: Map<String, Long>): Map<String, Long> =
+        if (values.size <= MAX_DAYS) {
             values
         } else {
             values.toList()
                 .sortedByDescending { it.first }
-                .take(limit)
+                .take(MAX_DAYS)
                 .toMap()
         }
 
-    private fun mergeMaps(a: Map<String, Long>, b: Map<String, Long>, limit: Int): Map<String, Long> {
+    private fun mergeMaps(a: Map<String, Long>, b: Map<String, Long>): Map<String, Long> {
         val merged = mutableMapOf<String, Long>()
         a.forEach { (key, value) -> merged[key] = value }
         b.forEach { (key, value) -> merged[key] = (merged[key] ?: 0L) + value }
-        return capMap(merged, limit)
+        return merged
     }
 }
 

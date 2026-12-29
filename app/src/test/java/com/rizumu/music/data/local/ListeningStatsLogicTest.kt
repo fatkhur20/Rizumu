@@ -81,4 +81,43 @@ class ListeningStatsLogicTest {
         assertEquals(merged.byDay, decoded.byDay)
         assertTrue(decoded.byArtist.containsKey("a"))
     }
+
+    @Test
+    fun `artist cap keeps the most listened artists not alphabetical keys`() {
+        var stats = ListeningStats()
+        stats = ListeningStatsLogic.addListening(
+            stats, "top", "", "aaa-top", null, 1_000_000L, 0L,
+        )
+        repeat(500) { index ->
+            stats = ListeningStatsLogic.addListening(
+                stats, "v-$index", "", "zzz-$index", null, 1_000L + index, 0L,
+            )
+        }
+
+        assertEquals(500, stats.byArtist.size)
+        assertTrue(stats.byArtist.containsKey("aaa-top"))
+        assertEquals("aaa-top", ListeningStatsLogic.topArtists(stats, 1).single().first)
+    }
+
+    @Test
+    fun `day cap keeps the newest days`() {
+        val original = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            val dayMs = 86_400_000L
+            val base = 1_795_305_600_000L
+            var stats = ListeningStats()
+            repeat(366) { index ->
+                stats = ListeningStatsLogic.addListening(
+                    stats, "v1", "", "A", null, 1_000L, base + index * dayMs,
+                )
+            }
+
+            assertEquals(365, stats.byDay.size)
+            assertTrue(!stats.byDay.containsKey(ListeningStatsLogic.dayKey(base)))
+            assertTrue(stats.byDay.containsKey(ListeningStatsLogic.dayKey(base + 365 * dayMs)))
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
 }
