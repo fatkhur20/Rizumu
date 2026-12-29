@@ -34,11 +34,3 @@ data class ResolvedAudio(
     val thumbnailUrl: String?,
 )
 
-data class PlaylistFetch(
-    val sourceId: String,
-    val name: String,
-    val uploader: String,
-    val thumbnailUrl: String?,
-    val items: List<YoutubeTrack>,
-    val next: PageToken?,
-)

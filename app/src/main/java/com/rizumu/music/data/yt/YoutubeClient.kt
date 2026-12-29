@@ -181,36 +181,6 @@ open class YoutubeClient(
         }
     }
 
-    suspend fun fetchPlaylist(sourceUrl: String): PlaylistFetch = withContext(io) {
-        val extractor = service.getPlaylistExtractor(sourceUrl)
-        extractor.fetchPage()
-        val page = extractor.initialPage
-        PlaylistFetch(
-            sourceId = extractor.id,
-            name = extractor.name.orEmpty(),
-            uploader = runCatching { extractor.uploaderName }.getOrDefault(""),
-            thumbnailUrl = runCatching { extractor.thumbnails.bestThumbnailUrl() }
-                .getOrNull(),
-            items = page.items.mapNotNull { it.toYoutubeTrack() },
-            next = page.nextPageOrNull(),
-        )
-    }
-
-    suspend fun fetchPlaylistNext(sourceUrl: String, token: PageToken): PlaylistFetch =
-        withContext(io) {
-            val extractor = service.getPlaylistExtractor(sourceUrl)
-            val page = extractor.getPage(token.page ?: error("token halaman tidak valid"))
-            PlaylistFetch(
-                sourceId = extractor.id,
-                name = extractor.name.orEmpty(),
-                uploader = runCatching { extractor.uploaderName }.getOrDefault(""),
-                thumbnailUrl = runCatching { extractor.thumbnails.bestThumbnailUrl() }
-                    .getOrNull(),
-                items = page.items.mapNotNull { it.toYoutubeTrack() },
-                next = page.nextPageOrNull(),
-            )
-        }
-
     fun invalidate(videoId: String) {
         if (videoId.isNotBlank()) resolvedCache.remove(videoId)
     }
